@@ -533,6 +533,17 @@
   .etiquette.alerte { color: var(--non); border-color: currentColor; }
   .doublon { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--filet); font-size: .88rem; }
   .doublon b { overflow-wrap: anywhere; }
+  /* Messages lecteur ↔ administrateur */
+  .fil { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; max-height: 50vh; overflow-y: auto; overscroll-behavior: contain; }
+  .msg-bulle { align-self: flex-start; max-width: 88%; padding: 8px 12px; border-radius: 14px 14px 14px 4px; background: var(--surface-2); text-align: left; }
+  .msg-bulle.moi { align-self: flex-end; border-radius: 14px 14px 4px 14px; background: var(--accent-doux); }
+  .msg-bulle p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg-tete { font-size: .72rem; font-weight: 600; color: var(--doux); }
+  .msg-contexte { font-size: .78rem; font-style: italic; color: var(--doux); margin-top: 2px; }
+  .contexte-msg { margin: 0; font-size: .85rem; color: var(--doux); }
+  .contexte-msg button { margin-left: 4px; }
+  .tete-conv { display: block; width: 100%; text-align: left; }
+  #attente-messages { text-align: left; margin-top: 12px; }
   .liste-principaux { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); column-gap: 12px; }
   #bienvenue { min-height: 100%; display: grid; place-items: center; padding: 16px; }
   /* ---------- Présentation (5 écrans) ---------- */
@@ -636,6 +647,15 @@
   <div style="max-width:340px;text-align:center;padding:16px">
     <p id="attente-msg">Votre compte existe, mais il n'est pas encore autorisé à lire le journal.</p>
     <p><button class="btn principal cache" type="button" id="btn-reessayer">Réessayer</button></p>
+    <p><button class="btn cache" type="button" id="btn-ecrire-attente">Écrire à l'administrateur</button></p>
+    <div id="attente-messages" class="cache">
+      <div class="fil" id="fil-attente" aria-live="polite"></div>
+      <form class="form-source" id="form-attente" autocomplete="off">
+        <textarea id="texte-attente" rows="3" maxlength="2000" placeholder="Votre message (question, contestation…)" aria-label="Votre message" required></textarea>
+        <button class="btn principal" type="submit">Envoyer</button>
+      </form>
+      <div class="msg" id="msg-attente" role="alert"></div>
+    </div>
     <button class="lien" id="btn-deco-attente">Se déconnecter</button>
     <p><button class="lien" type="button" id="btn-suppr-attente">Supprimer mon compte</button></p>
   </div>
@@ -772,6 +792,11 @@
     <div class="msg" id="comptes-msg" role="alert"></div>
     <ul class="liste-admin" id="admin-comptes"></ul>
     </details>
+    <details class="section" id="sec-messages-admin"><summary><span class="ic" aria-hidden="true">✉️</span><span class="txt"><span class="titre-sec">Messages des lecteurs <span id="nb-messages-admin"></span></span><small>Questions, contestations, vos réponses</small></span></summary>
+    <p class="note">Chaque compte a un fil de discussion avec les administrateurs, y compris les comptes en attente ou refusés (pour contester). Le lecteur voit vos réponses dans ses Paramètres.</p>
+    <div class="msg" id="messages-admin-msg" role="alert"></div>
+    <ul class="liste-admin" id="admin-conversations"></ul>
+    </details>
     <details class="section" id="sec-demandes"><summary><span class="ic" aria-hidden="true">📨</span><span class="txt"><span class="titre-sec">Demandes de thèmes <span id="nb-demandes"></span></span><small>Hausses de limite à traiter</small></span></summary>
     <p class="note">Les thèmes personnels d'un compte ne sont visibles ici que le temps de traiter sa demande : le lecteur en est informé quand il la fait.</p>
     <p class="note" id="limite-defaut-note"></p>
@@ -812,7 +837,7 @@
     <div class="msg" id="lancer-msg" role="status"></div>
     </details>
     <details class="section" id="sec-notifs"><summary><span class="ic" aria-hidden="true">🔔</span><span class="txt"><span class="titre-sec">Notifications</span><small>Alertes sur cet appareil</small></span></summary>
-    <p class="note">Recevez une notification sur cet appareil quand un compte attend votre validation, qu'un lecteur demande plus de thèmes ou propose une source, qu'un thème est signalé ou partagé, ou que la révision propose d'ajouter ou de retirer une source.</p>
+    <p class="note">Recevez une notification sur cet appareil quand un compte attend votre validation, qu'un lecteur vous écrit, demande plus de thèmes ou propose une source, qu'un thème est signalé ou partagé, ou que la révision propose d'ajouter ou de retirer une source.</p>
     <p class="note" id="notifs-etat"></p>
     <div class="pastilles">
       <button type="button" id="btn-notifs">Activer sur cet appareil</button>
@@ -877,6 +902,16 @@
   <div class="msg" id="msg-suggestion" role="alert"></div>
   <h4>Vos propositions</h4>
   <ul class="liste-admin" id="mes-suggestions"></ul>
+  </details>
+<details class="section" id="sec-messages"><summary><span class="ic" aria-hidden="true">✉️</span><span class="txt"><span class="titre-sec">Écrire à l'administrateur</span><small>Question, contestation, problème</small></span></summary>
+  <p class="note">Une question, une décision à contester, un problème ? Écrivez ici : la réponse de l'administrateur s'affichera dans cette page (une pastille sur ⚙️ vous prévient).</p>
+  <div class="fil" id="fil-messages" aria-live="polite"></div>
+  <form class="form-source" id="form-message" autocomplete="off">
+    <p class="contexte-msg cache" id="contexte-message"></p>
+    <textarea id="texte-message" rows="3" maxlength="2000" placeholder="Votre message" aria-label="Votre message" required></textarea>
+    <button class="btn principal" type="submit">Envoyer</button>
+  </form>
+  <div class="msg" id="msg-message" role="alert"></div>
   </details>
   <details class="section"><summary><span class="ic" aria-hidden="true">👤</span><span class="txt"><span class="titre-sec">Mon compte</span><small>Mot de passe, application, présentation</small></span></summary>
   <p class="note" id="mon-email"></p>
@@ -1272,6 +1307,8 @@ async function demarrer(session) {
     for (const id of ["sug-nom", "sug-url", "sug-motif", "aj-nom", "aj-url", "aj-raison"]) $(id).value = "";
     $("mes-suggestions").innerHTML = ""; $("admin-suggestions").innerHTML = "";
     if (dialogueEnCours) dialogueEnCours(null);
+    positionARestaurer = null; etat.nonLus = 0; etat.fil = null; etat.contexteMessage = null; etat.conversations = null; etat.filAdmin = null;
+    $("attente-messages").classList.add("cache");
     etat.vue = "accueil"; majVue(); history.replaceState(null, "");
     afficher("connexion"); return;
   }
@@ -1294,7 +1331,13 @@ async function demarrer(session) {
     $("attente-msg").textContent = msg;
     $("btn-reessayer").textContent = statut === "attente" ? "Vérifier à nouveau" : "Réessayer";
     $("btn-reessayer").classList.toggle("cache", !error && statut !== "attente");
-    afficher("attente"); return;
+    // Compte inscrit (en attente ou refusé) : il peut écrire à l'administrateur, par exemple pour contester un refus
+    $("btn-ecrire-attente").classList.toggle("cache", statut !== "attente" && statut !== "refuse");
+    $("btn-ecrire-attente").textContent = statut === "refuse" ? "Contester / écrire à l'administrateur" : "Écrire à l'administrateur";
+    $("attente-messages").classList.add("cache");
+    afficher("attente");
+    if (statut === "attente" || statut === "refuse") majNonLus(true);
+    return;
   }
   etat.admin = false;
   sb.rpc("est_admin").then((r) => {
@@ -1304,6 +1347,7 @@ async function demarrer(session) {
     majAlertesAdmin(); traiterOuverture();
     if (!r.error && r.data === false) oublierAbonnementPush(); // appareil abonné par un administrateur, utilisé par un autre compte
   }, () => {});
+  majNonLus();
   // Première connexion : pas de préférences, ou parcours non terminé (en cas d'erreur, on n'empêche pas la lecture)
   const pf = await sb.from("preferences").select("themes,zones,masquer_lus,masquer_rejetes,perso_masques,sources_masquees,categories_masquees,parcours_fini")
     .eq("user_id", uid).maybeSingle();
@@ -1421,12 +1465,8 @@ async function charger() {
   if (pr.error) { etat.prefsChargees = false; majBascules(); }
   else if (versionLancee === versionPrefs) { etat.prefsChargees = true; appliquerPrefs(pr.data); }
   etat.tous = arts.data;
-  etat.articles = sansMasques(etat.tous);
-  etat.horsPeriode = new Map();
-  for (const a of sansMasques(lies)) {
-    if (!etat.horsPeriode.has(a.sujet)) etat.horsPeriode.set(a.sujet, []);
-    etat.horsPeriode.get(a.sujet).push(a);
-  }
+  etat.liesBruts = lies;
+  appliquerMasques();
   cacheTexte.clear();
   etat.synthese = syn.data;
   etat.revue = rev.data ?? null;
@@ -1442,9 +1482,10 @@ async function charger() {
   if (etat.gardesSeuls) await chargerArticlesGardes();
   if (moi !== numeroRequete) return;
   dernierChargement = Date.now();
-  majAlertesAdmin(); traiterOuverture();
+  majAlertesAdmin(); majNonLus(); traiterOuverture();
   rendreAccueil();
   if (etat.vue === "journal") ouvrirJournal(0, false);
+  if (positionARestaurer) restaurerPosition();
 }
 
 // Retour sur l'application (onglet ou appli restés ouverts) : on recharge si les données ont plus de 10 min
@@ -1657,9 +1698,19 @@ function listeFiltree() {
   // Pendant une recherche par mots, rien n'est masqué : les articles lus et « 👎 » apparaissent aussi
   const cherche = clauses.length > 0;
   const avantMasquage = regrouper(base).liste.length;
-  const r = regrouper(etat.prefs.masquer_rejetes && !cherche ? base.filter((a) => !rejete(a)) : base);
-  const liste = r.liste.filter((p) => !(etat.prefs.masquer_lus && !cherche && lus.has(p.id)));
-  etat.nbAutres = new Map(liste.map((p) => [p.id, (r.nb.get(p.id) || 0) + (p.sujet ? etat.horsPeriode?.get(p.sujet)?.length || 0 : 0)]));
+  const sansRejetes = etat.prefs.masquer_rejetes && !cherche;
+  const r = regrouper(sansRejetes ? base.filter((a) => !rejete(a)) : base);
+  // Sujet dont l'article principal est payant : une version gratuite publiée hors de la période affichée
+  // (ex. vue « Jour », article gratuit de la veille) prend sa place, si elle passe les mêmes filtres.
+  const gratuite = (p) => {
+    if (p.payant !== true || !p.sujet) return p;
+    return (etat.horsPeriode?.get(p.sujet) || []).filter((x) => x.payant !== true && !(sansRejetes && rejete(x))
+      && (!etat.persoSeul || dansMesThemes(x)) && (!etat.zoneSeule || dansZone(x)) && correspond(x, clauses)).sort(cmpPrincipal)[0] || p;
+  };
+  const paires = r.liste.map((p) => [p, gratuite(p)]).filter(([p, q]) => !(etat.prefs.masquer_lus && !cherche && (lus.has(p.id) || lus.has(q.id))));
+  const liste = paires.map(([, q]) => q);
+  // Le total d'articles du sujet ne change pas quand la version gratuite remplace la payante
+  etat.nbAutres = new Map(paires.map(([p, q]) => [q.id, (r.nb.get(p.id) || 0) + (p.sujet ? etat.horsPeriode?.get(p.sujet)?.length || 0 : 0)]));
   etat.masques = Math.max(0, avantMasquage - liste.length);
   return liste;
 }
@@ -1681,11 +1732,39 @@ function majEssentiel() {
   bouton.title = replie ? "Afficher l'essentiel du jour" : "Réduire l'essentiel du jour";
   bouton.setAttribute("aria-label", bouton.title);
 }
+// Réaffiche la liste (ou le mode journal) après un changement de filtre, sans perdre sa place :
+// on reste sur l'article affiché, ou sur le plus proche encore visible (les suivants d'abord).
 function majListes(force = false) {
-  if (etat.vue !== "journal") { rendreListe(); return; }
-  const avant = etat.liste.map((a) => a.id).join();
+  if (etat.vue !== "journal") {
+    const ancre = ancreVignettes();
+    rendreListe();
+    if (ancre) replacerVignettes(ancre);
+    return;
+  }
+  const ids = etat.liste.map((a) => a.id), avant = ids.join();
   if (!force && listeFiltree().map((a) => a.id).join() === avant) { majOutils(); return; }
-  ouvrirJournal(0, false);
+  const i = Math.min(etat.index, ids.length - 1);
+  const ordre = i >= 0 ? [...ids.slice(i), ...ids.slice(0, i).reverse()] : [];
+  const nouvelle = listeFiltree().map((a) => a.id);
+  const cible = ordre.find((id) => nouvelle.includes(id));
+  ouvrirJournal(cible === undefined ? 0 : nouvelle.indexOf(cible), false);
+}
+// Première vignette visible sous la barre d'outils, sa position à l'écran, et l'ordre des vignettes de repli
+function ancreVignettes() {
+  const v = [...$("grille").querySelectorAll(".vignette[data-id]")];
+  if (!v.length) return null;
+  const haut = Math.max(0, $("outils").getBoundingClientRect().bottom);
+  if (v[0].getBoundingClientRect().top >= haut) return null; // haut de liste visible : rien à replacer
+  const i = v.findIndex((el) => el.getBoundingClientRect().bottom > haut + 4);
+  if (i < 0) return null;
+  const ids = v.map((el) => el.dataset.id);
+  return { ordre: [...ids.slice(i), ...ids.slice(0, i).reverse()], y: v[i].getBoundingClientRect().top };
+}
+function replacerVignettes(ancre) {
+  for (const id of ancre.ordre) {
+    const el = $("grille").querySelector(`.vignette[data-id="${CSS.escape(id)}"]`);
+    if (el) { window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - ancre.y, behavior: "instant" }); return; }
+  }
 }
 
 function rendreAccueil() {
@@ -1751,7 +1830,7 @@ function rendreListe() {
   majOutils();
   $("grille").innerHTML = liste.length ? liste.map((a, i) => {
     const v = etat.votes.get(a.id), n = etat.nbAutres.get(a.id) || 0;
-    return `<button class="vignette${lus.has(a.id) ? " lu" : ""}" data-i="${i}">
+    return `<button class="vignette${lus.has(a.id) ? " lu" : ""}" data-i="${i}" data-id="${Number(a.id)}">
       ${visuel(a)}
       <div class="txt">
         <div class="meta">${a.a_la_une ? '<span class="badge une">À la une</span>' : ""}${badgesArticle(a)}
@@ -1794,7 +1873,7 @@ const memeChoix = (x, y) => x.princ.size === y.princ.size && x.perso.size === y.
 function fermerPanneauThemes() { etat.themesOuverts = false; etat.brouillon = null; }
 // Applique un choix de thèmes : recalcule les articles visibles et réaffiche
 function appliquerChoixThemes() {
-  etat.articles = sansMasques(etat.tous);
+  appliquerMasques();
   rendreListe();
 }
 function enregistrerChoixThemes(b) {
@@ -1866,15 +1945,15 @@ $("bandeau").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.op) etat.ouMots = !etat.ouMots;
   else if (b.dataset.mot) { etat.mots.splice(+b.dataset.mot, 1); if (etat.mots.length < 2) etat.ouMots = false; }
-  else if (b.dataset.retirer === "choix") { etat.choixThemes = null; fermerPanneauThemes(); etat.articles = sansMasques(etat.tous); }
+  else if (b.dataset.retirer === "choix") { etat.choixThemes = null; fermerPanneauThemes(); appliquerMasques(); }
   else if (b.dataset.retirer === "perso") etat.persoSeul = false;
-  else if (b.dataset.retirer === "sources") { etat.choixSources = null; fermerPanneauSources(); etat.articles = sansMasques(etat.tous); }
+  else if (b.dataset.retirer === "sources") { etat.choixSources = null; fermerPanneauSources(); appliquerMasques(); }
   else if (b.dataset.retirer === "zone") etat.zoneSeule = false;
   else if (b.dataset.retirer === "gardes") etat.gardesSeuls = false;
   else if (b.dataset.retirer === "tout") {
     effacerRecherche(); etat.zoneSeule = false; etat.gardesSeuls = false; etat.persoSeul = false;
     if (etat.choixThemes || etat.choixSources) {
-      etat.choixThemes = null; etat.choixSources = null; fermerPanneauThemes(); fermerPanneauSources(); etat.articles = sansMasques(etat.tous);
+      etat.choixThemes = null; etat.choixSources = null; fermerPanneauThemes(); fermerPanneauSources(); appliquerMasques();
     }
   }
   majListes();
@@ -2108,7 +2187,7 @@ async function ouvrirLecteur(a, remplace = false) {
   const etranger = a.langue && a.langue !== "fr";
   $("l-site").href = urlSure(a.url);
   const lt = $("l-traduire");
-  lt.href = "https://translate.google.com/translate?sl=auto&tl=fr&u=" + encodeURIComponent(a.url);
+  lt.href = lienTraduction(a.url, null);
   lt.classList.add("cache");
   $("lecture").innerHTML = enteteLecture(a) + '<div class="texte"><p class="indispo">Chargement du texte…</p></div>' + memeSujet(a);
   majBarreVote(); majGarder();
@@ -2120,15 +2199,46 @@ async function ouvrirLecteur(a, remplace = false) {
   if (etat.ouvert !== a) return;
   const contenu = data?.contenu;
   const zone = $("lecture").querySelector(".texte");
-  if (etranger && !data?.contenu_traduit) lt.classList.remove("cache");
+  if (etranger && !data?.contenu_traduit) { lt.href = lienTraduction(a.url, contenu); lt.classList.remove("cache"); }
   let avis = a.payant === true
     ? '<p class="avis-ia">🔒 Article payant : sans abonnement, seul le début est accessible sur le site.</p>' : "";
   if (etranger && data?.contenu_traduit) avis += `<p class="avis-ia">Traduit de ${Object.hasOwn(LANGUES, a.langue) ? LANGUES[a.langue] : "la langue d'origine"} par IA. Le texte original fait foi.</p>`;
-  else if (etranger && contenu) avis += `<p class="avis-ia">Texte en version originale. Le bouton « Traduire » en haut ouvre une traduction automatique.</p>`;
+  else if (etranger && contenu) avis += `<p class="avis-ia">Texte en version originale. Le bouton « Traduire » en haut ouvre ce texte dans Google Traduction${contenu.length > MAX_TRADUCTION ? " (début de l'article seulement)" : ""}.</p>`;
   zone.innerHTML = contenu
     ? avis + contenu.split(/\n\s*\n|\n/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${echapper(p)}</p>`).join("")
     : `${avis}<p class="indispo">Le texte complet n'est pas disponible pour cet article (site protégé, ou article publié avant cette fonction).</p>
        <p><a class="btn principal" href="${echapper(urlSure(a.url))}" target="_blank" rel="noopener noreferrer">Lire sur le site ↗</a></p>`;
+}
+// Lien de traduction automatique. Le proxy de Google Traduction (site.translate.goog) est bloqué par les sites
+// protégés (Cloudflare : BleepingComputer, Eurojust…) : quand le texte est connu, on l'envoie directement à
+// Google Traduction (début du texte seulement, l'outil accepte 5 000 caractères), sinon on passe par le proxy.
+// Plafonds : 4 500 caractères de texte, et 8 000 une fois encodé dans l'adresse (les écritures non latines
+// s'encodent beaucoup plus long ; au-delà, Google refuse la requête).
+const MAX_TRADUCTION = 4500, MAX_URL_TRADUCTION = 8000;
+function lienTraduction(url, texte) {
+  try {
+    let car = Array.from(String(texte || "").trim()); // découpe par caractère (pas de demi-emoji)
+    if (car.length) {
+      const tronque = car.length > MAX_TRADUCTION;
+      if (tronque) car = car.slice(0, MAX_TRADUCTION);
+      let enc = encodeURIComponent(car.join("") + (tronque ? " […]" : ""));
+      while (enc.length > MAX_URL_TRADUCTION && car.length > 200) {
+        car = car.slice(0, Math.floor(car.length * 0.8));
+        enc = encodeURIComponent(car.join("") + " […]");
+      }
+      return "https://translate.google.com/?sl=auto&tl=fr&op=translate&text=" + enc;
+    }
+  } catch (e) { /* texte inutilisable : proxy ci-dessous */ }
+  try {
+    const u = new URL(urlSure(url));
+    if (u.protocol === "https:" && !/^\d+(\.\d+){3}$|:/.test(u.hostname)) {
+      u.port = "";
+      u.searchParams.set("_x_tr_sl", "auto"); u.searchParams.set("_x_tr_tl", "fr"); u.searchParams.set("_x_tr_hl", "fr");
+      u.hostname = u.hostname.replace(/-/g, "--").replace(/\./g, "-") + ".translate.goog";
+      return u.href;
+    }
+  } catch (e) { /* adresse invalide */ }
+  return "https://translate.google.com/?sl=auto&tl=fr";
 }
 function enteteLecture(a) {
   return `${imageSure(a.image) ? visuel(a) : ""}
@@ -2204,7 +2314,67 @@ function fermerLecteur() {
   $("lecteur").classList.add("cache");
   $("bulle").classList.add("cache");
   document.body.style.overflow = etat.vue === "journal" ? "hidden" : "";
-  if (etat.vue === "accueil") rendreListe();
+  if (etat.vue === "accueil") { const ancre = ancreVignettes(); rendreListe(); if (ancre) replacerVignettes(ancre); }
+}
+
+/* ---------- Reprise après actualisation de la page ---------- */
+// À la fermeture de la page (actualisation comprise), on note l'article ouvert, l'article affiché en mode journal,
+// la période et la position dans la liste. Au rechargement (et seulement alors), on y revient.
+const CLE_POSITION = "vigie_position";
+function sauverPosition() {
+  if (!sessionCourante || $("app").classList.contains("cache")) return;
+  try {
+    sessionStorage.setItem(CLE_POSITION, JSON.stringify({
+      vue: etat.vue, article: etat.ouvert?.id ?? null, index: etat.index,
+      journal: etat.vue === "journal" ? etat.liste[etat.index]?.id ?? null : null,
+      jours: etat.jours, y: etat.vue === "accueil" ? Math.round(window.scrollY) : null }));
+  } catch (e) { /* stockage indisponible */ }
+}
+window.addEventListener("pagehide", sauverPosition);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") sauverPosition(); });
+let positionARestaurer = (() => {
+  try {
+    const nav = performance.getEntriesByType?.("navigation")?.[0]?.type;
+    const p = JSON.parse(sessionStorage.getItem(CLE_POSITION) || "null");
+    sessionStorage.removeItem(CLE_POSITION);
+    return (nav === "reload" || nav === "back_forward") && p && typeof p === "object" ? p : null;
+  } catch (e) { return null; }
+})();
+if (positionARestaurer?.jours === 7) {
+  etat.jours = 7;
+  document.querySelectorAll("[data-jours]").forEach((x) => x.setAttribute("aria-pressed", String(+x.dataset.jours === 7)));
+}
+// Appelé à la fin du premier chargement des articles. L'historique du navigateur survit à l'actualisation :
+// l'entrée courante (« lecteur » ou « journal ») est réutilisée telle quelle, sans en ajouter.
+async function restaurerPosition() {
+  const p = positionARestaurer; positionARestaurer = null;
+  if (!p) return;
+  let vue = history.state?.vue;
+  const uid = sessionCourante;
+  // Actualisation pendant les Paramètres : ils ne sont pas rouverts ; l'entrée d'historique reprend la vue du dessous
+  if (vue === "reglages" || vue === "reglages-page") {
+    vue = p.article != null ? "lecteur" : p.vue === "journal" ? "journal" : null;
+    history.replaceState(vue ? { vue } : null, "");
+  }
+  if (p.vue === "journal" && (vue === "journal" || vue === "lecteur")) {
+    // Article du journal retrouvé par son identifiant ; sinon même rang (borné), « fin » comprise
+    const liste = listeFiltree(), i = p.journal != null ? liste.findIndex((a) => a.id === p.journal) : -1;
+    ouvrirJournal(i >= 0 ? i : Math.max(0, Math.min(Number(p.index) || 0, liste.length)), false);
+  } else {
+    if (vue === "journal") history.replaceState(null, ""); // entrée « journal » sans journal à rouvrir
+    if (Number.isFinite(p.y) && p.y > 0) requestAnimationFrame(() => window.scrollTo({ top: p.y, behavior: "instant" }));
+  }
+  if (p.article == null || vue !== "lecteur") return;
+  const id = Number(p.article);
+  let a = [...etat.tous, ...etat.articlesGardes, ...[...(etat.horsPeriode?.values() || [])].flat()].find((x) => x.id === id);
+  if (!a) {
+    try { a = (await sb.from("articles").select(COLONNES).eq("id", id).maybeSingle()).data; } catch (e) { a = null; }
+    if (uid !== sessionCourante) return;
+  }
+  // Rien d'autre n'a été ouvert pendant la requête : sinon on ne touche à rien
+  if (etat.ouvert || etat.reglages || etat.feuille || dialogueEnCours || history.state?.vue !== "lecteur") return;
+  if (a) ouvrirLecteur(a, true);
+  else history.back(); // article disparu : on quitte l'entrée « lecteur » de l'historique
 }
 $("btn-retour").onclick = () => history.back();
 // Logo et nom : retour à la page principale (on quitte le mode journal), en haut de page
@@ -2451,7 +2621,7 @@ $("panneau-sources").addEventListener("click", (e) => {
   const affiches = new Set(tous.filter((cle) => !br.has(cle) && siteMasque(cle, enr)));
   etat.choixSources = masques.size || affiches.size ? { masques, affiches } : null;
   fermerPanneauSources();
-  etat.articles = sansMasques(etat.tous);
+  appliquerMasques();
   if (etat.vue === "accueil") rendreAccueil(); else majListes(true);
 });
 
@@ -2651,13 +2821,18 @@ async function chargerQuota() {
     if (recente && d.statut === "acceptee") etatDemande = `Demande acceptée le ${date(d.decide_le)} : limite portée à ${Number(d.limite_accordee) || lim}.`;
     else if (recente && d.statut === "refusee") etatDemande = `Demande refusée le ${date(d.decide_le)}.`;
     if (recente && d.reponse) etatDemande += ` Réponse : « ${d.reponse} »`;
-    bouton = '<button type="button" id="btn-demander-plus">Demander plus de thèmes</button>';
+    bouton = n >= lim ? '<button type="button" id="btn-demander-plus">Demander plus de thèmes</button>' : "";
+    if (recente && d.statut === "refusee" && etat.reglages) { // pas pendant la présentation (bloc déplacé hors des Paramètres)
+      etat.contexteRefus = `Demande de thèmes refusée le ${date(d.decide_le)}`;
+      bouton += '<button type="button" id="btn-contester-demande">Contester</button>';
+    }
   }
   zone.innerHTML = `<p class="note"><b>${n} thème${n > 1 ? "s" : ""} sur ${lim}</b> autorisé${lim > 1 ? "s" : ""} pour votre compte.${etatDemande ? " " + echapper(etatDemande) : ""}</p>
-    ${n >= lim || d?.statut === "attente" ? `<div class="pastilles">${bouton}</div>` : ""}`;
+    ${bouton ? `<div class="pastilles">${bouton}</div>` : ""}`;
 }
 $("quota-themes").addEventListener("click", async (e) => {
   const b = e.target.closest("button"); if (!b || !sessionCourante) return;
+  if (b.id === "btn-contester-demande") { ecrireAdmin(etat.contexteRefus); return; }
   if (b.id === "btn-annuler-demande") {
     if (!await confirmer("Annuler la demande ?", "Votre demande de hausse sera retirée.", "Annuler la demande")) return;
     b.disabled = true;
@@ -2821,7 +2996,7 @@ async function rechargerThemes() {
 }
 // Réapplique masquage et catégories à l'affichage
 function rafraichirAffichage() {
-  etat.articles = sansMasques(etat.tous);
+  appliquerMasques();
   if (etat.vue === "accueil") rendreAccueil(); else majListes(true);
 }
 // Thèmes affichés : choix temporaire (« Afficher ») ou choix enregistré (thèmes principaux décochés, thèmes perso décochés).
@@ -2851,6 +3026,16 @@ const etiquettesArticle = (a) => {
   const ids = etat.etiquettes.get(a.id);
   return ids ? etat.perso.filter((t) => t.actif && ids.includes(t.id)) : [];
 };
+// Réapplique les masques (thèmes, sources) aux articles de la période ET aux articles liés hors période,
+// pour qu'une version gratuite d'une source masquée ne remplace jamais un article affiché.
+function appliquerMasques() {
+  etat.articles = sansMasques(etat.tous);
+  etat.horsPeriode = new Map();
+  for (const a of sansMasques(etat.liesBruts || [])) {
+    if (!etat.horsPeriode.has(a.sujet)) etat.horsPeriode.set(a.sujet, []);
+    etat.horsPeriode.get(a.sujet).push(a);
+  }
+}
 // Un article est affiché si son thème principal est coché, ou s'il concerne un thème perso coché
 function sansMasques(tab) {
   viderCacheChoix();
@@ -3085,6 +3270,7 @@ $("btn-admin").onclick = () => {
   afficherVueAdmin(true); fermerSections("#vue-admin");
   $("admin-filtre").value = ""; $("comptes-filtre").value = ""; $("admin-msg").textContent = "";
   chargerAdmin(); chargerComptes(); chargerDemandes(); chargerSuggestionsAdmin(); chargerControle(); majEtatNotifs();
+  etat.filAdmin = null; $("messages-admin-msg").textContent = ""; chargerConversations();
   $("lancer-msg").textContent = ""; $("ajout-msg").textContent = ""; $("suggestions-msg").textContent = "";
 };
 // Sections : une section ouverte s'affiche seule, comme une nouvelle page (l'événement toggle ne remonte pas : capture).
@@ -3132,18 +3318,22 @@ async function majAlertesAdmin() {
     if (moi !== numeroAlertes || uid !== sessionCourante || error) return;
     const l = Array.isArray(data) ? data[0] : data;
     etat.alertes = { comptes: Number(l?.comptes) || 0, propositions: Number(l?.propositions) || 0, demandes: Number(l?.demandes) || 0,
-      suggestions: Number(l?.suggestions) || 0, partages: Number(l?.partages) || 0, signalements: Number(l?.signalements) || 0 };
+      suggestions: Number(l?.suggestions) || 0, partages: Number(l?.partages) || 0, signalements: Number(l?.signalements) || 0,
+      messages: Number(l?.messages) || 0 };
     rendreAlertesAdmin();
   } catch (e) { /* hors ligne : on garde l'état connu */ }
 }
 function rendreAlertesAdmin() {
-  const a = etat.admin ? etat.alertes : null, n = a ? a.comptes + a.propositions + (a.demandes || 0) + (a.suggestions || 0) + (a.partages || 0) + (a.signalements || 0) : 0;
+  const a = (etat.admin ? etat.alertes : null) || {}, nl = etat.nonLus || 0;
+  const n = (a.comptes || 0) + (a.propositions || 0) + (a.demandes || 0) + (a.suggestions || 0) + (a.partages || 0) + (a.signalements || 0) + (a.messages || 0) + nl;
   $("btn-reglages").classList.toggle("alerte", n > 0);
   $("btn-reglages").setAttribute("aria-label", n ? `Paramètres (${n} élément${n > 1 ? "s" : ""} en attente)` : "Paramètres");
   const bloc = $("alertes-admin");
   bloc.classList.toggle("cache", !n);
   if (!n) { bloc.innerHTML = ""; return; }
-  bloc.innerHTML = (a.comptes ? `<button type="button" data-alerte="comptes">${a.comptes} compte${a.comptes > 1 ? "s" : ""} à valider ›</button>` : "")
+  bloc.innerHTML = (nl ? `<button type="button" data-alerte="ma-messagerie">${nl > 1 ? `${nl} nouvelles réponses` : "Nouvelle réponse"} de l'administrateur ›</button>` : "")
+    + (a.messages ? `<button type="button" data-alerte="messages">${a.messages} lecteur${a.messages > 1 ? "s vous ont" : " vous a"} écrit ›</button>` : "")
+    + (a.comptes ? `<button type="button" data-alerte="comptes">${a.comptes} compte${a.comptes > 1 ? "s" : ""} à valider ›</button>` : "")
     + (a.demandes ? `<button type="button" data-alerte="demandes">${a.demandes} demande${a.demandes > 1 ? "s" : ""} de thèmes à traiter ›</button>` : "")
     + (a.signalements ? `<button type="button" data-alerte="controle">${a.signalements} thème${a.signalements > 1 ? "s" : ""} signalé${a.signalements > 1 ? "s" : ""} par le contrôle ›</button>` : "")
     + (a.partages ? `<button type="button" data-alerte="controle">${a.partages} thème${a.partages > 1 ? "s" : ""} partagé${a.partages > 1 ? "s" : ""} à valider ›</button>` : "")
@@ -3152,6 +3342,8 @@ function rendreAlertesAdmin() {
 }
 $("alertes-admin").addEventListener("click", (e) => {
   const b = e.target.closest("[data-alerte]"); if (!b) return;
+  if (b.dataset.alerte === "ma-messagerie") { $("sec-messages").open = true; return; }
+  if (b.dataset.alerte === "messages") { $("btn-admin").click(); $("sec-messages-admin").open = true; return; }
   if (b.dataset.alerte === "comptes") { $("btn-admin").click(); $("sec-comptes").open = true; return; }
   if (b.dataset.alerte === "demandes") { $("btn-admin").click(); $("sec-demandes").open = true; return; }
   if (b.dataset.alerte === "suggestions") { $("btn-admin").click(); $("sec-suggestions").open = true; return; }
@@ -3233,6 +3425,7 @@ function traiterOuverture() {
   if (!ouvrirDemande || !etat.admin || !etat.prefsChargees || $("app").classList.contains("cache")) return;
   const o = ouvrirDemande; ouvrirDemande = null;
   if (o === "comptes") { ouvrirReglages(); $("btn-admin").click(); $("sec-comptes").open = true; }
+  else if (o === "messages") { ouvrirReglages(); $("btn-admin").click(); $("sec-messages-admin").open = true; }
   else if (o === "demandes") { ouvrirReglages(); $("btn-admin").click(); $("sec-demandes").open = true; }
   else if (o === "suggestions") { ouvrirReglages(); $("btn-admin").click(); $("sec-suggestions").open = true; }
   else if (o === "partages" || o === "controle") { ouvrirReglages(); $("btn-admin").click(); $("sec-controle").open = true; }
@@ -3359,7 +3552,8 @@ async function chargerMesSuggestions() {
       <p class="note">${echapper(domaineSug(x.url))} · proposée le ${dateSug(x.cree_le)}${x.decide_le ? ` · réponse le ${dateSug(x.decide_le)}` : ""}</p>
       ${x.statut === "acceptee" ? '<p class="note">Ajoutée à la veille : ses articles arrivent avec les prochaines éditions.</p>' : ""}
       ${x.reponse ? `<p class="motif">« ${echapper(x.reponse)} »</p>` : ""}
-      ${x.statut === "attente" ? `<span class="pastilles"><button type="button" data-annuler-sug="${Number(x.id)}">Retirer ma proposition</button></span>` : ""}</li>`;
+      ${x.statut === "attente" ? `<span class="pastilles"><button type="button" data-annuler-sug="${Number(x.id)}">Retirer ma proposition</button></span>` : ""}
+      ${x.statut === "refusee" ? `<span class="pastilles"><button type="button" data-contester-sug="${echapper(x.nom)}">Contester</button></span>` : ""}</li>`;
   }).join("") : '<li class="note">Aucune proposition pour le moment.</li>';
 }
 // « google.fr » ou « www.site.fr/rss » suffisent : https:// est ajouté s'il manque
@@ -3373,8 +3567,14 @@ $("form-suggestion").onsubmit = async (e) => {
   if (b) b.disabled = true;
   $("msg-suggestion").textContent = "";
   try {
-    const { error } = await sb.rpc("suggerer_source", { p_nom: $("sug-nom").value, p_url: completerUrl($("sug-url").value), p_motif: $("sug-motif").value });
+    const params = { p_nom: $("sug-nom").value, p_url: completerUrl($("sug-url").value), p_motif: $("sug-motif").value };
+    let { error } = await sb.rpc("suggerer_source", params);
     if (uid !== sessionCourante) return;
+    if (error?.code === "VG001") {
+      if (!await confirmer("Site déjà suivi", `${error.message} Proposer quand même cette adresse (autre rubrique du site, par exemple) ?`, "Proposer quand même")) return;
+      ({ error } = await sb.rpc("suggerer_source", { ...params, p_forcer: true }));
+      if (uid !== sessionCourante) return;
+    }
     if (error) { $("msg-suggestion").textContent = erreurRpc(error); return; }
     $("sug-nom").value = ""; $("sug-url").value = ""; $("sug-motif").value = "";
     toast("Proposition envoyée à l'administrateur.");
@@ -3383,6 +3583,8 @@ $("form-suggestion").onsubmit = async (e) => {
   finally { if (b) b.disabled = false; }
 };
 $("mes-suggestions").addEventListener("click", async (e) => {
+  const c = e.target.closest("[data-contester-sug]");
+  if (c) { ecrireAdmin(`Proposition de source « ${c.dataset.contesterSug} » non retenue`); return; }
   const b = e.target.closest("[data-annuler-sug]"); if (!b || b.disabled) return;
   if (!await confirmer("Retirer cette proposition ?", "L'administrateur ne la verra plus.", "Retirer")) return;
   b.disabled = true;
@@ -3459,9 +3661,15 @@ $("form-ajout-source").onsubmit = async (e) => {
   if (b) b.disabled = true;
   $("ajout-msg").textContent = "";
   try {
-    const { error } = await sb.rpc("admin_ajouter_source", { p_nom: $("aj-nom").value.trim(), p_url: completerUrl($("aj-url").value),
-      p_dossier: $("aj-dossier").value, p_langue: $("aj-langue").value, p_raison: $("aj-raison").value.trim() || null });
+    const params = { p_nom: $("aj-nom").value.trim(), p_url: completerUrl($("aj-url").value),
+      p_dossier: $("aj-dossier").value, p_langue: $("aj-langue").value, p_raison: $("aj-raison").value.trim() || null };
+    let { error } = await sb.rpc("admin_ajouter_source", params);
     if (uid !== sessionCourante) return;
+    if (error?.code === "VG001") {
+      if (!await confirmer("Site déjà suivi", `${error.message} Ajouter quand même ce flux ?`, "Ajouter quand même")) return;
+      ({ error } = await sb.rpc("admin_ajouter_source", { ...params, p_forcer: true }));
+      if (uid !== sessionCourante) return;
+    }
     if (error) { $("ajout-msg").textContent = erreurRpc(error); return; }
     $("aj-nom").value = ""; $("aj-url").value = ""; $("aj-raison").value = "";
     etat.rechargerApres = true;
@@ -3469,6 +3677,161 @@ $("form-ajout-source").onsubmit = async (e) => {
   } catch (err) { $("ajout-msg").textContent = "Ajout impossible (connexion ?)"; }
   finally { if (b) b.disabled = false; }
 };
+
+/* ---------- Messages entre un lecteur et les administrateurs ---------- */
+// Un fil par compte. Le lecteur écrit depuis Paramètres › Écrire à l'administrateur (ou depuis un bouton « Contester »,
+// qui précise le sujet), un compte en attente ou refusé depuis l'écran d'attente. Les administrateurs répondent
+// depuis Administration › Messages des lecteurs. Les fils sont lus et écrits uniquement par RPC.
+const dateMsg = (d) => d ? new Date(d).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+function htmlFil(messages, vueAdmin) {
+  if (!messages.length) return '<p class="note">Aucun message pour le moment.</p>';
+  return messages.slice().reverse().map((m) => {
+    const moi = vueAdmin ? m.de_admin : !m.de_admin;
+    const qui = m.de_admin ? "Administrateur" : vueAdmin ? "Lecteur" : "Vous";
+    return `<div class="msg-bulle${moi ? " moi" : ""}"><div class="msg-tete">${qui} · ${dateMsg(m.cree_le)}${moi && m.lu_le ? " · lu" : ""}</div>
+      ${m.contexte ? `<div class="msg-contexte">À propos de : ${echapper(m.contexte)}</div>` : ""}<p>${echapper(m.texte)}</p></div>`;
+  }).join("");
+}
+let numeroFil = 0;
+async function chargerFil(zone) {
+  const moi = ++numeroFil, uid = sessionCourante, el = $(zone === "attente" ? "fil-attente" : "fil-messages");
+  el.innerHTML = '<p class="note">Chargement…</p>';
+  let r;
+  try { r = await sb.rpc("mes_messages"); } catch (e) { r = { error: true }; }
+  if (moi !== numeroFil || uid !== sessionCourante) return;
+  if (r.error) { el.innerHTML = '<p class="note">Messages indisponibles pour le moment.</p>'; return; }
+  el.innerHTML = htmlFil(Array.isArray(r.data) ? r.data : [], false);
+  el.scrollTop = el.scrollHeight;
+  numeroNonLus++; // un comptage encore en vol ne doit pas rallumer la pastille
+  etat.nonLus = 0; rendreAlertesAdmin(); // les réponses affichées sont marquées lues par le serveur
+}
+let numeroNonLus = 0;
+// Réponses non lues de l'administrateur (pastille sur ⚙️). Sur l'écran d'attente, le fil s'ouvre directement.
+async function majNonLus(ecranAttente = false) {
+  const uid = sessionCourante, moi = ++numeroNonLus; if (!uid) return;
+  try {
+    const { data, error } = await sb.rpc("mes_messages_non_lus");
+    if (error || uid !== sessionCourante || moi !== numeroNonLus) return;
+    etat.nonLus = Number(data) || 0;
+    if (ecranAttente) { if (etat.nonLus) ouvrirMessagesAttente(); }
+    else rendreAlertesAdmin();
+  } catch (e) { /* hors ligne */ }
+}
+async function envoyerMessage(zone, bouton) {
+  const champ = $(zone === "attente" ? "texte-attente" : "texte-message"), msg = $(zone === "attente" ? "msg-attente" : "msg-message");
+  const texte = champ.value.trim(), uid = sessionCourante;
+  if (texte.length < 2) { msg.textContent = "Écrivez au moins quelques mots."; return; }
+  if (bouton) bouton.disabled = true;
+  msg.textContent = "";
+  try {
+    const { error } = await sb.rpc("envoyer_message", { p_texte: texte, p_contexte: zone === "attente" ? null : etat.contexteMessage });
+    if (uid !== sessionCourante) return;
+    if (error) { msg.textContent = erreurRpc(error); return; }
+    champ.value = "";
+    if (zone !== "attente") definirContexte(null);
+    toast("Message envoyé à l'administrateur.");
+    chargerFil(zone);
+  } catch (e) { msg.textContent = "Envoi impossible (connexion ?)"; }
+  finally { if (bouton) bouton.disabled = false; }
+}
+function definirContexte(c) {
+  etat.contexteMessage = c || null;
+  const p = $("contexte-message");
+  p.classList.toggle("cache", !c);
+  p.innerHTML = c ? `À propos de : <b>${echapper(c)}</b><button type="button" class="lien" id="retirer-contexte" aria-label="Retirer ce sujet">✕</button>` : "";
+}
+// Ouvre la messagerie des Paramètres sur une décision à contester (le sujet accompagne le message)
+function ecrireAdmin(contexte) {
+  if (!etat.reglages) return;
+  definirContexte(contexte);
+  $("sec-messages").open = true;
+  setTimeout(() => $("texte-message").focus(), 50);
+}
+$("sec-messages").addEventListener("toggle", () => {
+  if ($("sec-messages").open) { $("msg-message").textContent = ""; chargerFil("reglages"); }
+  else definirContexte(null);
+});
+$("form-message").onsubmit = (e) => { e.preventDefault(); envoyerMessage("reglages", e.submitter); };
+$("contexte-message").addEventListener("click", (e) => { if (e.target.closest("#retirer-contexte")) definirContexte(null); });
+function ouvrirMessagesAttente() {
+  $("attente-messages").classList.remove("cache");
+  $("msg-attente").textContent = "";
+  chargerFil("attente");
+}
+$("btn-ecrire-attente").onclick = () => {
+  if ($("attente-messages").classList.contains("cache")) { ouvrirMessagesAttente(); $("texte-attente").focus(); }
+  else $("attente-messages").classList.add("cache");
+};
+$("form-attente").onsubmit = (e) => { e.preventDefault(); envoyerMessage("attente", e.submitter); };
+
+// Administration : liste des fils, un fil ouvert à la fois, réponse
+let numeroConv = 0, convOccupe = false;
+const STATUT_CORRESPONDANT = { attente: "inscription en attente", refuse: "accès refusé", inconnu: "compte sans accès" };
+async function chargerConversations() {
+  const moi = ++numeroConv, uid = sessionCourante, ul = $("admin-conversations");
+  if (!etat.conversations) ul.innerHTML = '<li class="note">Chargement…</li>';
+  let r;
+  try { r = await sb.rpc("admin_conversations"); } catch (e) { r = { error: { message: "connexion ?" } }; }
+  if (moi !== numeroConv || uid !== sessionCourante) return;
+  if (r.error) { etat.conversations = null; $("nb-messages-admin").textContent = ""; ul.innerHTML = `<li class="note">Indisponible : ${echapper(r.error.message)}</li>`; return; }
+  etat.conversations = (r.data ?? []).filter((c) => c && typeof c.user_id === "string");
+  rendreConversations();
+}
+function rendreConversations() {
+  const l = etat.conversations || [], f = etat.filAdmin;
+  const n = l.filter((c) => Number(c.non_lus) > 0).length;
+  $("nb-messages-admin").textContent = n ? `· ${n}` : "";
+  $("admin-conversations").innerHTML = l.length ? l.map((c) => {
+    const ouvert = f?.user === c.user_id, nl = Number(c.non_lus) || 0, st = STATUT_CORRESPONDANT[c.statut] || "";
+    return `<li data-conv="${echapper(c.user_id)}"><button type="button" class="tete-conv" data-ouvrir-conv="1" aria-expanded="${ouvert}">
+        <span class="tete">${echapper(c.email || "Compte supprimé")}${nl ? ` <span class="etiquette alerte">${nl} non lu${nl > 1 ? "s" : ""}</span>` : ""}${st ? ` <span class="etiquette">${st}</span>` : ""}</span>
+        <span class="note" style="display:block">${c.dernier_de_admin ? "Vous : " : ""}${echapper(String(c.dernier_texte || "").slice(0, 140))} · ${dateMsg(c.dernier_le)}</span></button>
+      ${ouvert ? `<div class="fil">${f.html}</div>
+        <form class="form-source" data-repondre="1" autocomplete="off"><textarea rows="3" maxlength="2000" placeholder="Votre réponse" aria-label="Votre réponse" required></textarea>
+        <button class="btn principal" type="submit">Répondre</button></form>` : ""}</li>`;
+  }).join("") : '<li class="note">Aucun message.</li>';
+  const fil = $("admin-conversations").querySelector("li .fil");
+  if (fil) fil.scrollTop = fil.scrollHeight;
+}
+async function ouvrirFilAdmin(user) {
+  const uid = sessionCourante;
+  let r;
+  try { r = await sb.rpc("admin_messages", { p_user: user }); } catch (e) { r = { error: { message: "connexion ?" } }; }
+  if (uid !== sessionCourante) return false;
+  if (r.error) { $("messages-admin-msg").textContent = erreurRpc(r.error); return false; }
+  etat.filAdmin = { user, html: htmlFil(Array.isArray(r.data) ? r.data : [], true) };
+  const c = etat.conversations?.find((x) => x.user_id === user);
+  if (c) c.non_lus = 0; // marqués lus par le serveur
+  rendreConversations(); majAlertesAdmin();
+  return true;
+}
+$("admin-conversations").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-ouvrir-conv]"); if (!b || convOccupe) return;
+  const user = b.closest("[data-conv]")?.dataset.conv; if (!user) return;
+  $("messages-admin-msg").textContent = "";
+  if (etat.filAdmin?.user === user) { etat.filAdmin = null; rendreConversations(); return; }
+  convOccupe = true;
+  try { await ouvrirFilAdmin(user); } finally { convOccupe = false; }
+});
+$("admin-conversations").addEventListener("submit", async (e) => {
+  const form = e.target.closest("[data-repondre]"); if (!form) return;
+  e.preventDefault();
+  const user = form.closest("[data-conv]")?.dataset.conv, champ = form.querySelector("textarea"), texte = champ.value.trim();
+  if (!user || !texte || convOccupe) return;
+  convOccupe = true;
+  const uid = sessionCourante, bouton = form.querySelector("button");
+  bouton.disabled = true; champ.disabled = true;
+  $("messages-admin-msg").textContent = "";
+  try {
+    const { error } = await sb.rpc("admin_repondre", { p_user: user, p_texte: texte });
+    if (uid !== sessionCourante) return;
+    if (error) { $("messages-admin-msg").textContent = erreurRpc(error); bouton.disabled = false; champ.disabled = false; return; }
+    toast("Réponse envoyée.");
+    await chargerConversations();
+    if (etat.conversations && uid === sessionCourante) await ouvrirFilAdmin(user); // sinon le message d'erreur reste affiché
+  } catch (err) { $("messages-admin-msg").textContent = "Envoi impossible (connexion ?)"; bouton.disabled = false; champ.disabled = false; }
+  finally { convOccupe = false; }
+});
 
 /* ---------- Administration : contrôle des thèmes (signalements de nuit, partages à valider) ---------- */
 let numeroControle = 0, controleOccupe = false;
@@ -3816,7 +4179,7 @@ function chercherDansArticles(t) {
   if (dialogueEnCours || etat.feuille || !etat.ouvert) return;
   effacerRecherche();
   etat.mots = [{ texte: t, exact: true }]; etat.zoneSeule = false; etat.gardesSeuls = false; etat.persoSeul = false; fermerPanneauThemes();
-  if (etat.choixThemes) { etat.choixThemes = null; etat.articles = sansMasques(etat.tous); }
+  if (etat.choixThemes) { etat.choixThemes = null; appliquerMasques(); }
   // Le lecteur ouvert depuis le mode journal est deux pas plus loin dans l'historique que la liste.
   // Le gestionnaire popstate principal ferme d'abord le lecteur, puis on quitte le journal et on affiche la liste.
   const pas = etat.vue === "journal" ? 2 : 1;
