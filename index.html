@@ -316,6 +316,9 @@
   .form-source .ligne-sel { display: flex; gap: 8px; flex-wrap: wrap; }
   .form-source select { flex: 1; min-width: 10em; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--filet); background: var(--surface); color: var(--texte); font: inherit; }
   .form-source .btn { justify-self: start; }
+  .form-source details.plier > summary { cursor: pointer; color: var(--accent); font-size: .9rem; padding: 4px 0; }
+  .form-source details.plier textarea { width: 100%; box-sizing: border-box; margin-top: 6px; }
+  #admin-articles textarea { width: 100%; box-sizing: border-box; }
   .liste-admin a { overflow-wrap: anywhere; }
   .liste-admin li.fait { opacity: .75; }
   .lancer { margin: 10px 0 14px; }
@@ -829,6 +832,18 @@
     </form>
     <div class="msg" id="ajout-msg" role="alert"></div>
     </details>
+    <details class="section" id="sec-articles"><summary><span class="ic" aria-hidden="true">🔎</span><span class="txt"><span class="titre-sec">Article manquant <span id="nb-articles"></span></span><small>Faire analyser un article absent de Vigie</small></span></summary>
+    <p class="note">Collez le lien d'un article de presse que Vigie n'a pas repéré. À la prochaine édition (ou dès une édition lancée à la main), l'IA le lit et propose de compléter la description d'un thème, d'en créer un, ou d'ajouter la source du média. Rien ne change sans votre décision.</p>
+    <form class="form-source" id="form-article" autocomplete="off">
+      <input id="art-url" type="text" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="2000" placeholder="Lien de l'article (https://…)" aria-label="Lien de l'article" required>
+      <input id="art-note" maxlength="300" placeholder="Ce qui vous intéresse (facultatif)" aria-label="Note (facultatif)">
+      <details class="plier"><summary>Article payant ou protégé ? Coller son texte</summary>
+        <textarea id="art-texte" rows="5" maxlength="20000" placeholder="Texte de l'article (facultatif)" aria-label="Texte de l'article"></textarea></details>
+      <button class="btn principal" type="submit">Faire analyser</button>
+    </form>
+    <div class="msg" id="articles-msg" role="alert"></div>
+    <ul class="liste-admin" id="admin-articles"></ul>
+    </details>
     <details class="section" id="sec-lancer"><summary><span class="ic" aria-hidden="true">🔄</span><span class="txt"><span class="titre-sec">Actualisation manuelle</span><small>Lancer une édition ou une révision des sources</small></span></summary>
     <p class="note">Ces traitements sont normalement automatiques. Ils tournent sur GitHub, l'un après l'autre : un lancement est refusé pendant une édition en cours, et deux lancements du même type doivent être espacés de 10 minutes.</p>
     <div class="lancer"><button type="button" class="btn principal" data-lancer="edition">📰 Lancer une édition maintenant</button>
@@ -1321,9 +1336,9 @@ async function demarrer(session) {
     etat.gardes = new Set(); etat.articlesGardes = []; etat.gardesSeuls = false;
     etat.etiquettes = new Map(); etat.choixThemes = null; etat.brouillon = null; etat.themesOuverts = false; etat.persoSeul = false;
     etat.choixSources = null; etat.brouillonSources = null; etat.sourcesOuvertes = false;
-    etat.demandes = null; etat.limiteDefaut = null; etat.sugSources = null;
-    for (const id of ["sug-nom", "sug-url", "sug-motif", "aj-nom", "aj-url", "aj-raison"]) $(id).value = "";
-    $("mes-suggestions").innerHTML = ""; $("admin-suggestions").innerHTML = "";
+    etat.demandes = null; etat.limiteDefaut = null; etat.sugSources = null; etat.articlesSignales = null;
+    for (const id of ["sug-nom", "sug-url", "sug-motif", "aj-nom", "aj-url", "aj-raison", "art-url", "art-note", "art-texte"]) $(id).value = "";
+    $("mes-suggestions").innerHTML = ""; $("admin-suggestions").innerHTML = ""; $("admin-articles").innerHTML = "";
     if (dialogueEnCours) dialogueEnCours(null);
     fermerCanauxMessages();
     positionARestaurer = null; etat.nonLus = 0; etat.fil = null; etat.contexteMessage = null; etat.conversations = null; etat.filAdmin = null;
@@ -3298,9 +3313,9 @@ function afficherVueAdmin(oui) {
 $("btn-admin").onclick = () => {
   afficherVueAdmin(true); fermerSections("#vue-admin");
   $("admin-filtre").value = ""; $("comptes-filtre").value = ""; $("admin-msg").textContent = "";
-  chargerAdmin(); chargerComptes(); chargerDemandes(); chargerSuggestionsAdmin(); chargerControle(); majEtatNotifs();
+  chargerAdmin(); chargerComptes(); chargerDemandes(); chargerSuggestionsAdmin(); chargerControle(); chargerArticlesSignales(); majEtatNotifs();
   etat.filAdmin = null; $("messages-admin-msg").textContent = ""; chargerConversations();
-  $("lancer-msg").textContent = ""; $("ajout-msg").textContent = ""; $("suggestions-msg").textContent = "";
+  $("lancer-msg").textContent = ""; $("ajout-msg").textContent = ""; $("suggestions-msg").textContent = ""; $("articles-msg").textContent = "";
 };
 // Sections : une section ouverte s'affiche seule, comme une nouvelle page (l'événement toggle ne remonte pas : capture).
 // L'ouverture ajoute une entrée d'historique : le bouton retour du téléphone ramène au menu.
@@ -3348,13 +3363,13 @@ async function majAlertesAdmin() {
     const l = Array.isArray(data) ? data[0] : data;
     etat.alertes = { comptes: Number(l?.comptes) || 0, propositions: Number(l?.propositions) || 0, demandes: Number(l?.demandes) || 0,
       suggestions: Number(l?.suggestions) || 0, partages: Number(l?.partages) || 0, signalements: Number(l?.signalements) || 0,
-      messages: Number(l?.messages) || 0 };
+      messages: Number(l?.messages) || 0, articles: Number(l?.articles) || 0 };
     rendreAlertesAdmin();
   } catch (e) { /* hors ligne : on garde l'état connu */ }
 }
 function rendreAlertesAdmin() {
   const a = (etat.admin ? etat.alertes : null) || {}, nl = etat.nonLus || 0;
-  const n = (a.comptes || 0) + (a.propositions || 0) + (a.demandes || 0) + (a.suggestions || 0) + (a.partages || 0) + (a.signalements || 0) + (a.messages || 0) + nl;
+  const n = (a.comptes || 0) + (a.propositions || 0) + (a.demandes || 0) + (a.suggestions || 0) + (a.partages || 0) + (a.signalements || 0) + (a.messages || 0) + (a.articles || 0) + nl;
   $("btn-reglages").classList.toggle("alerte", n > 0);
   $("btn-reglages").setAttribute("aria-label", n ? `Paramètres (${n} élément${n > 1 ? "s" : ""} en attente)` : "Paramètres");
   const bloc = $("alertes-admin");
@@ -3367,6 +3382,7 @@ function rendreAlertesAdmin() {
     + (a.signalements ? `<button type="button" data-alerte="controle">${a.signalements} thème${a.signalements > 1 ? "s" : ""} signalé${a.signalements > 1 ? "s" : ""} par le contrôle ›</button>` : "")
     + (a.partages ? `<button type="button" data-alerte="controle">${a.partages} thème${a.partages > 1 ? "s" : ""} partagé${a.partages > 1 ? "s" : ""} à valider ›</button>` : "")
     + (a.suggestions ? `<button type="button" data-alerte="suggestions">${a.suggestions} source${a.suggestions > 1 ? "s" : ""} proposée${a.suggestions > 1 ? "s" : ""} par les lecteurs ›</button>` : "")
+    + (a.articles ? `<button type="button" data-alerte="articles">${a.articles} article${a.articles > 1 ? "s" : ""} signalé${a.articles > 1 ? "s" : ""} à examiner ›</button>` : "")
     + (a.propositions ? `<button type="button" data-alerte="sources">${a.propositions} proposition${a.propositions > 1 ? "s" : ""} de source${a.propositions > 1 ? "s" : ""} à décider ›</button>` : "");
 }
 $("alertes-admin").addEventListener("click", (e) => {
@@ -3377,6 +3393,7 @@ $("alertes-admin").addEventListener("click", (e) => {
   if (b.dataset.alerte === "demandes") { $("btn-admin").click(); $("sec-demandes").open = true; return; }
   if (b.dataset.alerte === "suggestions") { $("btn-admin").click(); $("sec-suggestions").open = true; return; }
   if (b.dataset.alerte === "controle") { $("btn-admin").click(); $("sec-controle").open = true; return; }
+  if (b.dataset.alerte === "articles") { $("btn-admin").click(); $("sec-articles").open = true; return; }
   // Les propositions de sources (ajouts, retraits) sont sur l'accueil : on ferme les Paramètres et on y descend
   fermerReglages();
   setTimeout(() => {
@@ -3457,6 +3474,7 @@ function traiterOuverture() {
   else if (o === "messages") { ouvrirReglages(); $("btn-admin").click(); $("sec-messages-admin").open = true; }
   else if (o === "demandes") { ouvrirReglages(); $("btn-admin").click(); $("sec-demandes").open = true; }
   else if (o === "suggestions") { ouvrirReglages(); $("btn-admin").click(); $("sec-suggestions").open = true; }
+  else if (o === "articles") { ouvrirReglages(); $("btn-admin").click(); $("sec-articles").open = true; }
   else if (o === "partages" || o === "controle") { ouvrirReglages(); $("btn-admin").click(); $("sec-controle").open = true; }
   else if (o === "sources" && !$("propositions").classList.contains("cache")) {
     setTimeout(() => $("propositions").scrollIntoView({ behavior: "smooth", block: "start" }), 300);
@@ -3706,6 +3724,133 @@ $("form-ajout-source").onsubmit = async (e) => {
   } catch (err) { $("ajout-msg").textContent = "Ajout impossible (connexion ?)"; }
   finally { if (b) b.disabled = false; }
 };
+
+/* ---------- Articles manquants signalés par l'administrateur ---------- */
+// La collecte lit l'article (ou le texte collé) et fait proposer par Claude : nouvelle description d'un thème principal,
+// nouveau thème, source du média. Ces propositions (données non fiables) sont toutes échappées et modifiables avant décision.
+let numeroArticles = 0, articlesOccupe = false;
+const STATUT_ARTICLE = { attente: "en attente d'analyse", analyse: "analysé", erreur: "illisible", decide: "traité" };
+async function chargerArticlesSignales() {
+  const moi = ++numeroArticles, uid = sessionCourante;
+  if (!etat.articlesSignales) $("admin-articles").innerHTML = '<li class="note">Chargement…</li>';
+  let r;
+  try { r = await sb.rpc("admin_articles_signales"); } catch (e) { r = { error: { message: "connexion ?" } }; }
+  if (moi !== numeroArticles || uid !== sessionCourante) return;
+  if (r.error) { etat.articlesSignales = null; $("nb-articles").textContent = ""; $("admin-articles").innerHTML = `<li class="note">Indisponible : ${echapper(r.error.message)}</li>`; return; }
+  etat.articlesSignales = (r.data ?? []).filter((x) => x && x.id != null).map((x) => ({ ...x, id: Number(x.id) }));
+  const n = etat.articlesSignales.filter((x) => x.statut === "analyse" || x.statut === "erreur").length;
+  $("nb-articles").textContent = n ? `· ${n}` : "";
+  rendreArticlesSignales();
+}
+const champTexte = (v) => (typeof v === "string" ? v : "");
+function htmlArticleSignale(x) {
+  const r = x.resultat && typeof x.resultat === "object" ? x.resultat : {}, st = STATUT_ARTICLE[x.statut] || x.statut;
+  const lien = `<p class="note"><a href="${echapper(urlSure(x.url))}" target="_blank" rel="noopener noreferrer">${echapper(x.url)}</a></p>`;
+  const tete = `<div class="tete">${echapper(champTexte(r.titre) || "Article signalé")} <span class="etiquette${x.statut === "analyse" || x.statut === "erreur" ? " alerte" : ""}">${echapper(st)}</span></div>`;
+  const note = x.note ? `<p class="motif">« ${echapper(x.note)} »</p>` : "";
+  const suppr = `<button type="button" class="danger" data-art="supprimer">Supprimer</button>`;
+  if (x.statut === "attente") return `<li data-article="${x.id}">${tete}${lien}${note}
+    <p class="note">Signalé le ${dateSug(x.cree_le)}${x.a_texte ? " · texte collé" : ""}${x.essais ? ` · ${x.essais} essai${x.essais > 1 ? "s" : ""}` : ""}. Analyse à la prochaine édition.</p>
+    <div class="pastilles">${suppr}</div></li>`;
+  if (x.statut === "erreur") return `<li data-article="${x.id}">${tete}${lien}${note}
+    <p class="note">${echapper(x.erreur || "Article illisible.")}</p>
+    <div class="form-source"><textarea data-champ="texte" rows="4" maxlength="20000" placeholder="Collez le texte de l'article (facultatif)" aria-label="Texte de l'article"></textarea></div>
+    <div class="pastilles"><button type="button" data-art="relancer">Relancer l'analyse</button>${suppr}</div></li>`;
+  if (x.statut === "decide") {
+    const d = x.decision || {}, faits = [d.theme_id && "description de thème modifiée", d.nouveau_theme && "thème créé", d.source && "source ajoutée"].filter(Boolean);
+    return `<li class="fait">${tete}${lien}<p class="note">${faits.length ? faits.join(", ") : "ignoré"} · le ${dateSug(x.decide_le)}</p></li>`;
+  }
+  // Analysé : propositions modifiables, chacune avec sa case
+  const t = r.theme && typeof r.theme === "object" ? r.theme : null, nt = r.nouveau_theme && typeof r.nouveau_theme === "object" ? r.nouveau_theme : null;
+  const src = r.source && typeof r.source === "object" ? r.source : null;
+  const nomTheme = t ? (etat.adminThemes?.find?.((y) => Number(y.id) === Number(t.id))?.nom || champTexte(t.nom)) : "";
+  let corps = `<p class="note">${echapper(champTexte(r.media))}${r.lu === "texte_colle" ? " · d'après le texte collé" : ""} · analysé le ${dateSug(x.analyse_le)}</p>${note}
+    ${r.resume ? `<p>${echapper(champTexte(r.resume))}</p>` : ""}
+    ${r.raison ? `<p class="note">${r.pertinent === false ? "<b>Jugé hors sujet</b> : " : ""}${echapper(champTexte(r.raison))}</p>` : ""}`;
+  if (t && Number.isInteger(Number(t.id))) corps += `<label class="coche"><input type="checkbox" data-part="theme" checked> Compléter le thème « ${echapper(nomTheme)} »</label>
+    ${t.description_actuelle ? `<p class="note">Actuellement : ${echapper(champTexte(t.description_actuelle))}</p>` : ""}
+    <div class="form-source"><textarea data-champ="description" rows="3" maxlength="300" aria-label="Nouvelle description du thème">${echapper(champTexte(t.description_proposee))}</textarea></div>`;
+  if (nt) corps += `<label class="coche"><input type="checkbox" data-part="nouveau" checked> Créer un thème principal</label>
+    <div class="form-source"><input data-champ="nom-theme" maxlength="60" value="${echapper(champTexte(nt.nom))}" aria-label="Nom du nouveau thème">
+      <textarea data-champ="desc-theme" rows="3" maxlength="300" aria-label="Description du nouveau thème">${echapper(champTexte(nt.description))}</textarea></div>`;
+  if (src && src.suivie) corps += `<p class="note">Source déjà suivie : ${echapper(champTexte(src.nom))}.</p>`;
+  else if (src) corps += `<label class="coche"><input type="checkbox" data-part="source"${src.flux ? " checked" : ""}> Ajouter la source « ${echapper(champTexte(src.nom))} »</label>
+    ${src.flux ? "" : '<p class="note">Aucun flux RSS trouvé automatiquement : indiquez-le si vous le connaissez.</p>'}
+    <div class="form-source"><input data-champ="src-nom" maxlength="120" value="${echapper(champTexte(src.nom))}" aria-label="Nom de la source">
+      <input data-champ="src-url" type="url" maxlength="2000" value="${echapper(champTexte(src.flux))}" placeholder="Adresse du flux RSS" aria-label="Adresse du flux RSS">
+      <div class="ligne-sel"><select data-champ="src-dossier" aria-label="Dossier">${optionsDossiers(champTexte(src.dossier) || "🎯 Thèmes")}</select><select data-champ="src-langue" aria-label="Langue">${optionsLangues(src.langue === "en" ? "en" : "fr")}</select></div></div>`;
+  return `<li data-article="${x.id}">${tete}${lien}${corps}
+    <div class="pastilles"><button type="button" data-art="appliquer">Appliquer la sélection</button><button type="button" data-art="ignorer">Ignorer</button>${suppr}</div></li>`;
+}
+function rendreArticlesSignales() {
+  const l = etat.articlesSignales || [];
+  $("admin-articles").innerHTML = l.length ? l.map(htmlArticleSignale).join("") : '<li class="note">Aucun article signalé.</li>';
+}
+$("form-article").onsubmit = async (e) => {
+  e.preventDefault();
+  if (articlesOccupe) return;
+  const b = e.submitter, uid = sessionCourante;
+  articlesOccupe = true; if (b) b.disabled = true;
+  $("articles-msg").textContent = "";
+  try {
+    const { error } = await sb.rpc("admin_signaler_article", { p_url: completerUrl($("art-url").value),
+      p_note: $("art-note").value.trim() || null, p_texte: $("art-texte").value.trim() || null });
+    if (uid !== sessionCourante) return;
+    if (error) { $("articles-msg").textContent = erreurRpc(error); return; }
+    $("art-url").value = ""; $("art-note").value = ""; $("art-texte").value = "";
+    toast("Article enregistré : analysé à la prochaine édition.");
+    chargerArticlesSignales();
+  } catch (err) { $("articles-msg").textContent = "Envoi impossible (connexion ?)"; }
+  finally { articlesOccupe = false; if (b) b.disabled = false; }
+};
+$("admin-articles").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-art]"); if (!b || articlesOccupe) return;
+  const li = b.closest("[data-article]"), x = etat.articlesSignales?.find((y) => y.id === Number(li?.dataset.article)); if (!x) return;
+  const champ = (c) => li.querySelector(`[data-champ="${c}"]`)?.value ?? "", coche = (c) => !!li.querySelector(`[data-part="${c}"]`)?.checked;
+  const action = b.dataset.art, uid = sessionCourante;
+  let appel, params, ok;
+  if (action === "supprimer") {
+    if (!await confirmer("Supprimer ce signalement ?", "L'article et son analyse sont retirés de la liste.", "Supprimer", true)) return;
+    appel = "admin_supprimer_article_signale"; params = { p_id: x.id }; ok = "Signalement supprimé.";
+  } else if (action === "relancer") {
+    appel = "admin_relancer_article"; params = { p_id: x.id, p_texte: champ("texte").trim() || null }; ok = "Relancé : analysé à la prochaine édition.";
+  } else {
+    const r = x.resultat || {};
+    params = { p_id: x.id };
+    if (action === "appliquer") {
+      if (coche("theme")) Object.assign(params, { p_theme_id: Number(r.theme?.id), p_description: champ("description").trim() });
+      if (coche("nouveau")) Object.assign(params, { p_nouveau_nom: champ("nom-theme").trim(), p_nouvelle_description: champ("desc-theme").trim() || null });
+      if (coche("source")) Object.assign(params, { p_source_nom: champ("src-nom").trim(), p_source_url: completerUrl(champ("src-url")),
+        p_dossier: champ("src-dossier"), p_langue: champ("src-langue") });
+      if (Object.keys(params).length === 1) { $("articles-msg").textContent = "Cochez au moins une proposition, ou choisissez « Ignorer »."; return; }
+    } else if (!await confirmer("Ignorer cette analyse ?", "Aucune proposition ne sera appliquée.", "Ignorer")) return;
+    appel = "admin_decider_article"; ok = action === "appliquer" ? "Propositions appliquées." : "Analyse ignorée.";
+  }
+  articlesOccupe = true;
+  $("articles-msg").textContent = "";
+  const champs = [...li.querySelectorAll("button, input, select, textarea")];
+  for (const y of champs) y.disabled = true;
+  let fait = false;
+  try {
+    let { error } = await sb.rpc(appel, params);
+    if (uid !== sessionCourante) return;
+    if (error?.code === "VG001" && appel === "admin_decider_article") { // site déjà suivi par une autre source
+      if (await confirmer("Site déjà suivi", `${error.message} Ajouter quand même ce flux ?`, "Ajouter quand même")) {
+        ({ error } = await sb.rpc(appel, { ...params, p_forcer: true }));
+        if (uid !== sessionCourante) return;
+      } else { error = null; params = null; }
+    }
+    if (error) $("articles-msg").textContent = erreurRpc(error);
+    else if (params) { fait = true; toast(ok); if (params.p_theme_id || params.p_nouveau_nom || params.p_source_url) etat.rechargerApres = true; }
+  } catch (err) { $("articles-msg").textContent = "Action impossible (connexion ?)"; }
+  finally {
+    articlesOccupe = false;
+    if (uid === sessionCourante) {
+      if (fait) { await chargerArticlesSignales(); majAlertesAdmin(); if (params.p_theme_id || params.p_nouveau_nom) chargerAdmin(); }
+      else for (const y of champs) y.disabled = false;
+    }
+  }
+});
 
 /* ---------- Messages entre un lecteur et les administrateurs ---------- */
 // Un fil par compte. Le lecteur écrit depuis Paramètres › Écrire à l'administrateur (ou depuis un bouton « Contester »,
