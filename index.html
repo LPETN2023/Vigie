@@ -390,7 +390,7 @@
     padding: calc(env(safe-area-inset-top) + 8px) 8px 8px; border-bottom: 1px solid var(--filet);
     background: color-mix(in srgb, var(--surface) 97%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   }
-  #lecteur .barre-l .retour { display: inline-flex; align-items: center; gap: 4px; padding: 8px 10px; font-weight: 600; color: var(--accent); }
+  #lecteur .barre-l .retour { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; gap: 4px; padding: 8px 10px; font-weight: 600; color: var(--accent); }
   #lecteur .barre-l .espace { flex: 1; }
   #lecteur .barre-l > * { white-space: nowrap; flex: 0 0 auto; }
   #lecteur .barre-l .action { padding: 8px 8px; }
@@ -755,11 +755,12 @@
 
 <section id="lecteur" class="cache" role="dialog" aria-modal="true" aria-label="Lecture">
   <div class="barre-l">
-    <button class="retour" id="btn-retour">‹ Retour</button>
+    <button class="retour" id="btn-retour" aria-label="Retour">‹<span class="txt-long"> Retour</span></button>
     <span class="espace"></span>
-    <button class="action" type="button" id="l-garder" aria-pressed="false">🔖 Garder</button>
+    <button class="action" type="button" id="l-garder" aria-pressed="false" aria-label="Garder">🔖<span class="txt-long"> Garder</span></button>
+    <button class="action" type="button" id="l-nonlu" title="Marquer comme non lu et revenir à la liste">Non lu</button>
     <button class="action" type="button" id="l-partager">Partager</button>
-    <a id="l-traduire" target="_blank" rel="noopener noreferrer" class="cache">Traduire ↗</a>
+    <a id="l-traduire" target="_blank" rel="noopener noreferrer" class="cache"><span class="txt-long">Traduire</span><span class="txt-court">Trad.</span> ↗</a>
     <a id="l-site" target="_blank" rel="noopener noreferrer"><span class="txt-long">Voir sur le site</span><span class="txt-court">Site</span> ↗</a>
   </div>
   <div class="lecture" id="lecture"></div>
@@ -1040,15 +1041,32 @@ async function envoyerLectures(ids) {
     return true;
   } catch (e) { return false; }
 }
+const envoisLecture = new Map(); // id → envoi en cours (« non lu » l'attend, sinon l'ajout pourrait arriver après la suppression)
 function marquerLu(id) {
   if (lus.has(id) || !sessionCourante) return;
   lus.add(id);
   const cle = cleAttente();
-  envoyerLectures([id]).then((ok) => {
+  const envoi = envoyerLectures([id]).then((ok) => {
     if (ok) return;
     const t = lireLocal(cle);
     if (!t.includes(id)) { t.push(id); memoire(cle, JSON.stringify(t.slice(-3000))); }
-  });
+  }).finally(() => { if (envoisLecture.get(id) === envoi) envoisLecture.delete(id); });
+  envoisLecture.set(id, envoi);
+}
+// Remet un article en « non lu ». true si c'est enregistré sur le serveur.
+async function marquerNonLu(id) {
+  const uid = sessionCourante; if (!uid) return false;
+  lus.delete(id);
+  try { await envoisLecture.get(id); } catch (e) { /* envoi échoué : il a pu mettre l'article en attente locale */ }
+  if (uid !== sessionCourante) return false;
+  for (const cle of ["lus", cleAttente(uid)]) {
+    const t = lireLocal(cle);
+    if (t.includes(id)) memoire(cle, JSON.stringify(t.filter((x) => x !== id)));
+  }
+  try {
+    const { error } = await sb.from("lectures").delete().eq("user_id", uid).eq("article_id", id);
+    return !error;
+  } catch (e) { return false; }
 }
 let synchroEnCours = false;
 async function synchroniserLocal() {
@@ -1307,6 +1325,7 @@ async function demarrer(session) {
     for (const id of ["sug-nom", "sug-url", "sug-motif", "aj-nom", "aj-url", "aj-raison"]) $(id).value = "";
     $("mes-suggestions").innerHTML = ""; $("admin-suggestions").innerHTML = "";
     if (dialogueEnCours) dialogueEnCours(null);
+    fermerCanauxMessages();
     positionARestaurer = null; etat.nonLus = 0; etat.fil = null; etat.contexteMessage = null; etat.conversations = null; etat.filAdmin = null;
     $("attente-messages").classList.add("cache");
     etat.vue = "accueil"; majVue(); history.replaceState(null, "");
@@ -1336,7 +1355,8 @@ async function demarrer(session) {
     $("btn-ecrire-attente").textContent = statut === "refuse" ? "Contester / écrire à l'administrateur" : "Écrire à l'administrateur";
     $("attente-messages").classList.add("cache");
     afficher("attente");
-    if (statut === "attente" || statut === "refuse") majNonLus(true);
+    if (statut === "attente" || statut === "refuse") { majNonLus(true); ecouterMessages(false); }
+    else fermerCanauxMessages();
     return;
   }
   etat.admin = false;
@@ -1344,9 +1364,9 @@ async function demarrer(session) {
     if (sessionCourante !== uid) return;
     etat.admin = r.data === true;
     if (etat.reglages) $("btn-admin").classList.toggle("cache", !etat.admin);
-    majAlertesAdmin(); traiterOuverture();
+    majAlertesAdmin(); traiterOuverture(); ecouterMessages(etat.admin);
     if (!r.error && r.data === false) oublierAbonnementPush(); // appareil abonné par un administrateur, utilisé par un autre compte
-  }, () => {});
+  }, () => { if (sessionCourante === uid) ecouterMessages(false); });
   majNonLus();
   // Première connexion : pas de préférences, ou parcours non terminé (en cas d'erreur, on n'empêche pas la lecture)
   const pf = await sb.from("preferences").select("themes,zones,masquer_lus,masquer_rejetes,perso_masques,sources_masquees,categories_masquees,parcours_fini")
@@ -2279,7 +2299,7 @@ function majBarreVote() {
 function majGarder() {
   const a = etat.ouvert, g = !!a && etat.gardes.has(a.id);
   $("l-garder").setAttribute("aria-pressed", String(g));
-  $("l-garder").textContent = g ? "🔖 Gardé" : "🔖 Garder";
+  $("l-garder").innerHTML = `🔖<span class="txt-long"> ${g ? "Gardé" : "Garder"}</span>`;
 }
 $("l-garder").onclick = async () => {
   const a = etat.ouvert, uid = sessionCourante; if (!a || !uid) return;
@@ -2296,6 +2316,15 @@ $("l-garder").onclick = async () => {
     toast(garde ? "Retiré des articles gardés." : "Article gardé : retrouvez-le avec le filtre « 🔖 Gardés ».");
   } catch (e) { toast("Non enregistré (connexion ?)"); }
   finally { $("l-garder").disabled = false; majGarder(); }
+};
+$("l-nonlu").onclick = async () => {
+  const a = etat.ouvert; if (!a) return;
+  const b = $("l-nonlu"); b.disabled = true;
+  try {
+    const ok = await marquerNonLu(a.id);
+    toast(ok ? "Article marqué non lu." : "Non enregistré (connexion ?) : l’article redeviendra lu au prochain chargement.");
+    if (etat.ouvert === a) history.back(); // retour à la liste, où l'article réapparaît en non lu
+  } finally { b.disabled = false; }
 };
 $("l-partager").onclick = async () => {
   const a = etat.ouvert; if (!a) return;
@@ -3693,15 +3722,16 @@ function htmlFil(messages, vueAdmin) {
   }).join("");
 }
 let numeroFil = 0;
-async function chargerFil(zone) {
+async function chargerFil(zone, silencieux = false) {
   const moi = ++numeroFil, uid = sessionCourante, el = $(zone === "attente" ? "fil-attente" : "fil-messages");
-  el.innerHTML = '<p class="note">Chargement…</p>';
+  if (!silencieux) el.innerHTML = '<p class="note">Chargement…</p>';
   let r;
   try { r = await sb.rpc("mes_messages"); } catch (e) { r = { error: true }; }
   if (moi !== numeroFil || uid !== sessionCourante) return;
-  if (r.error) { el.innerHTML = '<p class="note">Messages indisponibles pour le moment.</p>'; return; }
+  const enBas = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  if (r.error) { if (!silencieux) el.innerHTML = '<p class="note">Messages indisponibles pour le moment.</p>'; return; }
   el.innerHTML = htmlFil(Array.isArray(r.data) ? r.data : [], false);
-  el.scrollTop = el.scrollHeight;
+  if (!silencieux || enBas) el.scrollTop = el.scrollHeight;
   numeroNonLus++; // un comptage encore en vol ne doit pas rallumer la pastille
   etat.nonLus = 0; rendreAlertesAdmin(); // les réponses affichées sont marquées lues par le serveur
 }
@@ -3764,6 +3794,64 @@ $("btn-ecrire-attente").onclick = () => {
 };
 $("form-attente").onsubmit = (e) => { e.preventDefault(); envoyerMessage("attente", e.submitter); };
 
+/* Temps réel : à chaque message nouveau ou lu, la base diffuse un simple signal (sans le texte) sur le canal privé
+   « fil:<uid> » du lecteur et, pour les administrateurs, sur « admin:messages » (RLS sur realtime.messages).
+   Le client recharge alors ce qui est affiché, par les RPC habituelles. */
+let canauxMsg = [], generationCanaux = 0;
+const minuteursSignal = new Map();
+function fermerCanauxMessages() {
+  for (const c of canauxMsg) sb.removeChannel(c);
+  canauxMsg = [];
+  for (const t of minuteursSignal.values()) clearTimeout(t);
+  minuteursSignal.clear();
+}
+// Plusieurs signaux rapprochés (un fil entier marqué lu) → un seul rechargement
+function signalMessage(fn) {
+  clearTimeout(minuteursSignal.get(fn));
+  minuteursSignal.set(fn, setTimeout(() => { minuteursSignal.delete(fn); fn(); }, 400));
+}
+async function ecouterMessages(admin) {
+  fermerCanauxMessages();
+  const uid = sessionCourante, gen = ++generationCanaux; if (!uid) return;
+  try {
+    const { data } = await sb.auth.getSession();
+    if (uid !== sessionCourante || gen !== generationCanaux) return;
+    if (data?.session?.access_token) sb.realtime.setAuth(data.session.access_token);
+  } catch (e) { /* la session sera transmise au prochain rafraîchissement du jeton */ }
+  if (uid !== sessionCourante || gen !== generationCanaux) return;
+  fermerCanauxMessages();
+  const abonner = (topic, fn) => canauxMsg.push(sb.channel(topic, { config: { private: true } })
+    .on("broadcast", { event: "*" }, () => { if (uid === sessionCourante) signalMessage(fn); })
+    .subscribe((st) => { if (st === "CHANNEL_ERROR" || st === "TIMED_OUT") console.warn("Messages en temps réel indisponibles :", topic, st); }));
+  abonner("fil:" + uid, rafraichirFilLecteur);
+  if (admin) abonner("admin:messages", rafraichirMessagesAdmin);
+}
+function rafraichirFilLecteur() {
+  if (!sessionCourante) return;
+  const surAttente = !$("attente").classList.contains("cache");
+  if (document.hidden) { majNonLus(); return; } // ouvrir le fil le marquerait « lu » ; rattrapé au retour sur l'appli
+  if (surAttente && !$("attente-messages").classList.contains("cache")) chargerFil("attente", true);
+  else if (!surAttente && etat.reglages && $("sec-messages").open) chargerFil("reglages", true);
+  else majNonLus(surAttente);
+}
+async function rafraichirMessagesAdmin() {
+  if (!etat.admin || !sessionCourante) return;
+  majAlertesAdmin();
+  if (document.hidden || !$("sec-messages-admin").open) return;
+  await chargerConversations();
+  const f = etat.filAdmin;
+  if (f && !convOccupe) {
+    convOccupe = true;
+    try { await ouvrirFilAdmin(f.user); } finally { convOccupe = false; }
+  }
+}
+// Au retour sur l'appli, des signaux ont pu être manqués pendant la veille du téléphone
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !sessionCourante) return;
+  signalMessage(rafraichirFilLecteur);
+  if (etat.admin) signalMessage(rafraichirMessagesAdmin);
+});
+
 // Administration : liste des fils, un fil ouvert à la fois, réponse
 let numeroConv = 0, convOccupe = false;
 const STATUT_CORRESPONDANT = { attente: "inscription en attente", refuse: "accès refusé", inconnu: "compte sans accès" };
@@ -3779,6 +3867,9 @@ async function chargerConversations() {
 }
 function rendreConversations() {
   const l = etat.conversations || [], f = etat.filAdmin;
+  // Réponse en cours de saisie : conservée quand un nouveau message redessine la liste
+  const ancien = $("admin-conversations").querySelector("[data-repondre] textarea");
+  const brouillon = ancien && !ancien.disabled && f && ancien.closest("[data-conv]")?.dataset.conv === f.user ? { texte: ancien.value, focus: document.activeElement === ancien, debut: ancien.selectionStart, fin: ancien.selectionEnd } : null;
   const n = l.filter((c) => Number(c.non_lus) > 0).length;
   $("nb-messages-admin").textContent = n ? `· ${n}` : "";
   $("admin-conversations").innerHTML = l.length ? l.map((c) => {
@@ -3792,6 +3883,8 @@ function rendreConversations() {
   }).join("") : '<li class="note">Aucun message.</li>';
   const fil = $("admin-conversations").querySelector("li .fil");
   if (fil) fil.scrollTop = fil.scrollHeight;
+  const zone = brouillon && $("admin-conversations").querySelector("[data-repondre] textarea");
+  if (zone) { zone.value = brouillon.texte; if (brouillon.focus) { zone.focus(); zone.setSelectionRange(brouillon.debut, brouillon.fin); } }
 }
 async function ouvrirFilAdmin(user) {
   const uid = sessionCourante;
@@ -3826,6 +3919,7 @@ $("admin-conversations").addEventListener("submit", async (e) => {
     const { error } = await sb.rpc("admin_repondre", { p_user: user, p_texte: texte });
     if (uid !== sessionCourante) return;
     if (error) { $("messages-admin-msg").textContent = erreurRpc(error); bouton.disabled = false; champ.disabled = false; return; }
+    champ.value = "";
     toast("Réponse envoyée.");
     await chargerConversations();
     if (etat.conversations && uid === sessionCourante) await ouvrirFilAdmin(user); // sinon le message d'erreur reste affiché
